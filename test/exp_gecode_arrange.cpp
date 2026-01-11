@@ -1,6 +1,6 @@
 /*================================================================*/
 /*
- * Author:  Pavel Surynek, 2023 - 2024
+ * Author:  Pavel Surynek, 2023 - 2026
  * Company: Prusa Research
  *
  * File:    exp_gecode_arrange.cpp
@@ -29,6 +29,13 @@
 
 using namespace Gecode;
 
+const int TIMEOUT = 60000;
+const int BED_SIZE_X = 200;
+const int BED_SIZE_Y = 200;
+
+const int EXP_MAX_COMPLEX_OBJECTS = 64;
+const int EXP_ATTEMPTS_PER_COUNT = 100;
+
 
 /*----------------------------------------------------------------*/
 
@@ -52,7 +59,6 @@ public:
 	    rel(*this, q[i]-i != q[j]-j);
         }
     }
-
     branch(*this, q, INT_VAR_SIZE_MIN(), INT_VAL_MIN());
     
   }
@@ -439,13 +445,13 @@ public:
 int complex_sheet_resolution = 30;
 
 int complex_sheet_resolution_min = 10;
-int complex_sheet_resolution_max = 250;
+int complex_sheet_resolution_max = BED_SIZE_X;
 
-int complex_time_resolution = 1000;
+int complex_time_resolution = 4096;
 int complex_height_threshold = 25;
 
-int complex_Obj_count = 10;
-const int max_complex_Obj_count = 32;
+int complex_Obj_count = EXP_MAX_COMPLEX_OBJECTS;
+const int max_complex_Obj_count = EXP_MAX_COMPLEX_OBJECTS;
 
 int complex_Obj_widths[max_complex_Obj_count];
 int complex_Obj_heights[max_complex_Obj_count];
@@ -618,16 +624,16 @@ public:
 };
 
 
-int complex_sheet_resolution_X = 250;
+int complex_sheet_resolution_X = BED_SIZE_X;
 
 int complex_sheet_resolution_X_min = 10;
-int complex_sheet_resolution_X_max = 250;
+int complex_sheet_resolution_X_max = BED_SIZE_X;
 
 
-int complex_sheet_resolution_Y = 210;
+int complex_sheet_resolution_Y = BED_SIZE_Y;
 
 int complex_sheet_resolution_Y_min = 10;
-int complex_sheet_resolution_Y_max = 210;
+int complex_sheet_resolution_Y_max = BED_SIZE_Y;
 
 
 void generate_random_complex_objects(void)
@@ -1027,9 +1033,6 @@ void exp_arrangement_7(void)
 }
 
 
-const int EXP_MAX_COMPLEX_OBJECTS = 32;
-const int EXP_ATTEMPTS_PER_COUNT = 10;
-
 void exp_arrangement_8(void)
 {
     #ifdef VERBOSE
@@ -1044,7 +1047,7 @@ void exp_arrangement_8(void)
 	{
 	    printf("%d\t%d\t", complex_Obj_count, attempt);
 	    
-	    generate_random_complex_objects();    
+	    generate_random_complex_objects();
 
 	    complex_sheet_resolution_X = complex_sheet_resolution_X_max;
 
@@ -1061,7 +1064,7 @@ void exp_arrangement_8(void)
 	    options.cutoff = Search::Cutoff::linear();
 	    options.nogoods_limit = 16 * 512;
 	    */
-	    options.stop = Search::Stop::time(8000);
+	    options.stop = Search::Stop::time(TIMEOUT);
     
 	    DFS<ComplexSequentialProblemXY> engine(sequential_problem, options);
 	    delete sequential_problem;

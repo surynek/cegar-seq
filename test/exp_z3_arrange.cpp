@@ -39,6 +39,15 @@ using namespace Sequential;
 
 #define SCALE_FACTOR                  100000.0
 
+const string TIMEOUT = "60000";
+
+const int BED_SIZE_X = 200;
+const int BED_SIZE_Y = 200;
+
+const int EXP_MAX_COMPLEX_OBJECTS = 64;
+const int EXP_ATTEMPTS_PER_COUNT = 100;
+
+
 /*----------------------------------------------------------------*/
 
 
@@ -185,19 +194,19 @@ void exp_sequential_1(void)
 }
 
 
-int complex_sheet_resolution_X = 250;
-int complex_sheet_resolution_Y = 210;
+int complex_sheet_resolution_X = BED_SIZE_X;
+int complex_sheet_resolution_Y = BED_SIZE_Y;
 
 int complex_sheet_resolution_X_min = 10;
-int complex_sheet_resolution_X_max = 250;
+int complex_sheet_resolution_X_max = BED_SIZE_X;
 int complex_sheet_resolution_Y_min = 10;
-int complex_sheet_resolution_Y_max = 210;
+int complex_sheet_resolution_Y_max = BED_SIZE_Y;
 
 int complex_time_resolution = 1000;
 int complex_height_threshold = 25;
 
-int complex_Obj_count = 32;
-const int max_complex_Obj_count = 32;
+int complex_Obj_count = EXP_MAX_COMPLEX_OBJECTS;
+const int max_complex_Obj_count = EXP_MAX_COMPLEX_OBJECTS;
 
 int complex_Obj_widths[max_complex_Obj_count];
 int complex_Obj_heights[max_complex_Obj_count];
@@ -2318,9 +2327,6 @@ void exp_sequential_7(void)
 }
 
 
-const int EXP_MAX_COMPLEX_OBJECTS = 32;
-const int EXP_ATTEMPTS_PER_COUNT = 10;
-
 void exp_sequential_8(void)
 {
     #ifdef VERBOSE
@@ -2377,7 +2383,7 @@ void exp_sequential_8(void)
 	    }        
 	    
 	    z3::solver z_solver(z_context);
-	    z3::set_param("timeout", "8000");
+	    z3::set_param("timeout", TIMEOUT.c_str());
     
 	    for (int i = 0; i < complex_Obj_count; ++i)
 	    {
