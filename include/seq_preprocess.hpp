@@ -28,6 +28,7 @@ namespace Sequential
 
 const coord_t SEQ_SLICER_SCALE_FACTOR = 100000;    
 const double SEQ_POLYGON_DECIMATION_GROW_FACTOR = 1.005;
+const coord_t SEQ_WIPE_TOWER_PROTECTION_ZONE = 2000000;
   
 
 /*----------------------------------------------------------------*/
@@ -106,7 +107,9 @@ Slic3r::Polygon scaleUp_PolygonForSlicer(const Slic3r::Polygon &polygon);
 Slic3r::Polygon scaleUp_PolygonForSlicer(coord_t scale_factor, const Slic3r::Polygon &polygon);
     
 Slic3r::Polygon scaleUp_PolygonForSlicer(const Slic3r::Polygon &polygon, double x_pos, double y_pos);
-Slic3r::Polygon scaleUp_PolygonForSlicer(coord_t scale_factor, const Slic3r::Polygon &polygon, double x_pos, double y_pos);    
+Slic3r::Polygon scaleUp_PolygonForSlicer(coord_t scale_factor, const Slic3r::Polygon &polygon, double x_pos, double y_pos);
+
+Slic3r::Polygon truncate_PolygonAsSeenBySequentialSolver(coord_t scale_factor, const Slic3r::Polygon &polygon);    
     
 void ground_PolygonByBoundingBox(Slic3r::Polygon &polygon);
 void ground_PolygonByFirstPoint(Slic3r::Polygon &polygon);
@@ -152,6 +155,9 @@ void extend_PolygonConvexUnreachableZone(const SolverConfiguration          &sol
 					 const Slic3r::Polygon              &polygon,
 					 const std::vector<Slic3r::Polygon> &extruder_polygons,
 					 std::vector<Slic3r::Polygon>       &unreachable_polygons);
+
+void extend_PolygonConvexProtectionZone(const Slic3r::Polygon &polygon,
+					Slic3r::Polygon       &extended_polygon);    
 
 void extend_PolygonBoxUnreachableZone(const SolverConfiguration          &solver_configuration,
 				      const Slic3r::Polygon              &polygon,
