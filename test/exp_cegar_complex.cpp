@@ -15,7 +15,14 @@
 #include <time.h>
 #include <math.h>
 
+#include <chrono>
+#include <cstddef>
 #include <vector>
+#include <iostream>
+#include <ctime>
+#include <iomanip>
+#include <numeric>
+
 #include "libslic3r/ExPolygon.hpp"
 #include "libslic3r/ConvexHull.hpp"
 #include "libslic3r/SVG.hpp"
@@ -45,81 +52,121 @@ using namespace Sequential;
 
 /*----------------------------------------------------------------*/
 
+const int EXP_MAX_OBJECT_COUNT = 64;
+const int EXP_ATTEMPTS_PER_COUNT = 100;
+
+const double SECONDS_PER_MICROSECOND = 1000000.0;
+
+
+/*----------------------------------------------------------------*/
+
 int exp_cegar_complex_1(void)
 {
     clock_t start, finish;
     
     printf("Complex experimenting CEGAR 1 ...\n");
 
-    start = clock();
-
     SolverConfiguration solver_configuration;
     solver_configuration.decimation_precision = SEQ_DECIMATION_PRECISION_LOW;
     solver_configuration.object_group_size = 4;    
-
-    printf("Loading objects ...\n");    
-    std::vector<ObjectToPrint> objects_to_print = load_exported_data_from_file("../data/arrange_data_export.mk3s_parts.txt");
-    printf("Loading objects ... finished\n");
-
-    for (auto& object_to_print: objects_to_print)
-    {
-	object_to_print.glued_to_next = true;
-    }
 
     PrinterGeometry printer_geometry;
 
     printf("Loading printer geometry ...\n");
     int result = load_printer_geometry_from_file("../printers/printer_geometry.mk4.compatibility.txt", printer_geometry);
-
+    
     if (result != 0)
     {
 	printf("Cannot load printer geometry (code: %d).\n", result);
 	return result;
     }
     solver_configuration.setup(printer_geometry);
-    printf("Loading printer geometry ... finished\n");
+    printf("Loading printer geometry ... finished\n");    
     
-    std::vector<ScheduledPlate> scheduled_plates;
-    printf("Scheduling objects for sequential print ...\n");
+    printf("Loading objects ...\n");    
+    std::vector<ObjectToPrint> all_objects_to_print = load_exported_data_from_file("../data/arrange_data_export.mk3s_parts.txt");
+    printf("Loading objects ... finished\n");
 
-    scheduled_plates = schedule_ObjectsForSequentialPrint_viaTacticPortfolio(solver_configuration,
+    /*
+    for (auto& object_to_print: objects_to_print)
+    {
+	object_to_print.glued_to_next = true;
+    }
+    */
+
+    for (int object_count = 10; object_count <= EXP_MAX_OBJECT_COUNT; ++object_count)
+    {
+	for (int attempt = 0; attempt < EXP_ATTEMPTS_PER_COUNT; ++attempt)
+	{
+	    std::vector<ObjectToPrint> objects_to_print;
+	    
+	    for (int i = 0; i < object_count; ++i)
+	    {
+		int r = rand() % all_objects_to_print.size();
+		objects_to_print.push_back(all_objects_to_print[r]);
+	    }
+    
+	    std::vector<ScheduledPlate> scheduled_plates;
+	    //printf("Scheduling objects for sequential print ...\n");
+	    auto precise_start = std::chrono::high_resolution_clock::now();
+	    start = clock();
+	    
+	    scheduled_plates = schedule_ObjectsForSequentialPrint_viaCombinedPortfolio(solver_configuration,
+										       printer_geometry,
+										       objects_to_print,
+										       [](int progress) { /*printf("Progress: %d\n", progress);*/ });
+
+	    auto precise_finish = std::chrono::high_resolution_clock::now();
+	    finish = clock();    
+	    //printf("Solving time: %.3f\t", (finish - start) / (double)CLOCKS_PER_SEC);
+	    printf("%d\t%d\t", object_count, attempt);
+	    double precise_diff = std::chrono::duration_cast<std::chrono::microseconds>(precise_finish - precise_start).count() / SECONDS_PER_MICROSECOND;
+	    /*std::chrono::microseconds*/
+	    printf("%.3f\t", precise_diff);
+	    /*
+	    printf("%.3f\t", (finish - start) / (double)CLOCKS_PER_SEC);
+	    std::cout << " " << precise_diff << "\t";
+	    */
+	
+	    //printf("Object scheduling for sequential print SUCCESSFUL !\n");
+	    
+	    //printf("Number of plates: %ld\n", scheduled_plates.size());
+	    printf("%ld\t", scheduled_plates.size());
+	
+	    for (unsigned int plate = 0; plate < scheduled_plates.size(); ++plate)
+	    {
+	        //printf("  Number of objects on plate: %ld\n", scheduled_plates[plate].scheduled_objects.size());
+		printf("%ld\t", scheduled_plates[plate].scheduled_objects.size());
+
+	        /*
+	        for (const auto& scheduled_object: scheduled_plates[plate].scheduled_objects)
+	        {
+		    cout << "    ID: " << scheduled_object.id << "  X: " << scheduled_object.x << "  Y: " << scheduled_object.y << endl;
+	        }
+	        */
+	    }
+	    auto check_start = std::chrono::high_resolution_clock::now();	    
+	    start = clock();    
+	    //printf("Checking sequential printability ...\n");
+
+	    bool printable = check_ScheduledObjectsForSequentialPrintability(solver_configuration,
 									     printer_geometry,
 									     objects_to_print,
-									     [](int progress) { /*printf("Progress: %d\n", progress);*/ });
-
-    printf("Object scheduling for sequential print SUCCESSFUL !\n");
-    
-    printf("Number of plates: %ld\n", scheduled_plates.size());
-
-    for (unsigned int plate = 0; plate < scheduled_plates.size(); ++plate)
-    {
-	printf("  Number of objects on plate: %ld\n", scheduled_plates[plate].scheduled_objects.size());
-	
-	for (const auto& scheduled_object: scheduled_plates[plate].scheduled_objects)
-	{
-	    cout << "    ID: " << scheduled_object.id << "  X: " << scheduled_object.x << "  Y: " << scheduled_object.y << endl;
+									     scheduled_plates);
+	    auto check_finish = std::chrono::high_resolution_clock::now();
+	    
+	    if (!printable)
+	    {
+		printf("not printable");
+	    }
+	    printf("\n");
+	    //printf("  Scheduled/arranged objects are sequentially printable: %s\n", (printable ? "YES" : "NO"));
+	    //printf("Checking sequential printability ... finished\n");
+	    finish = clock();
+	    fflush(stdout);
+	    //printf("Checking time: %.3f\n", (finish - start) / (double)CLOCKS_PER_SEC);    
 	}
     }
-    
-    finish = clock();    
-    printf("Solving time: %.3f\n", (finish - start) / (double)CLOCKS_PER_SEC);
-
-    start = clock();
-    
-    printf("Checking sequential printability ...\n");
-
-    bool printable = check_ScheduledObjectsForSequentialPrintability(solver_configuration,
-								     printer_geometry,
-								     objects_to_print,
-								     scheduled_plates);
-    
-    printf("  Scheduled/arranged objects are sequentially printable: %s\n", (printable ? "YES" : "NO"));
-
-    printf("Checking sequential printability ... finished\n");
-
-    finish = clock();   
-    printf("Checking time: %.3f\n", (finish - start) / (double)CLOCKS_PER_SEC);    
-
     printf("Complex experimenting CEGAR 1 ... finished\n");
 
     return 0;

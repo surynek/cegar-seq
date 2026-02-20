@@ -470,6 +470,12 @@ Slic3r::Polygon scaleUp_PolygonForSlicer(coord_t scale_factor, const Polygon &po
 }
 
 
+Slic3r::Polygon truncate_PolygonAsSeenBySequentialSolver(coord_t scale_factor, const Slic3r::Polygon &polygon)
+{
+    return scaleUp_PolygonForSlicer(scale_factor, scaleDown_PolygonForSequentialSolver(scale_factor, polygon));
+}
+
+
 void ground_PolygonByBoundingBox(Slic3r::Polygon &polygon)
 {    
     BoundingBox polygon_box = get_extents(polygon);
@@ -610,9 +616,30 @@ void decimate_PolygonForSequentialSolver(double                 DP_tolerance,
 	    {
 		if (extra_safety)
 		{
-		    grow_PolygonForContainedness(center_x, center_y, decimated_polygon);
+		    Slic3r::Polygon prefinal_polygon = decimated_polygon;
+
+		    while (true)
+		    {
+			grow_PolygonForContainedness(center_x, center_y, decimated_polygon);
+			Slic3r::Polygon truncated_polygon = truncate_PolygonAsSeenBySequentialSolver(SEQ_SLICER_SCALE_FACTOR, decimated_polygon);
+
+			bool trunc_contains = true;		    
+			for (unsigned int i = 0; i < prefinal_polygon.points.size(); ++i)
+			{
+			    if (!Slic3r::contains(truncated_polygon, prefinal_polygon.points[i], false))
+			    {
+				trunc_contains = false;
+				break;
+			    }
+			}
+
+			if (trunc_contains)
+			{
+			    return;
+			}
+		    }
 		}
-		break;
+		return;
 	    }
 	}
     }
@@ -653,6 +680,48 @@ void extend_PolygonConvexUnreachableZone(const SolverConfiguration          &SEQ
 	    }
 	}
     }
+}
+
+
+void extend_PolygonConvexProtectionZone(const Slic3r::Polygon &polygon,
+					Slic3r::Polygon       &extended_polygon)
+{
+    Polygon protection_zone = { {-SEQ_WIPE_TOWER_PROTECTION_ZONE, -SEQ_WIPE_TOWER_PROTECTION_ZONE},
+				{ SEQ_WIPE_TOWER_PROTECTION_ZONE, -SEQ_WIPE_TOWER_PROTECTION_ZONE},
+				{ SEQ_WIPE_TOWER_PROTECTION_ZONE,  SEQ_WIPE_TOWER_PROTECTION_ZONE},
+				{-SEQ_WIPE_TOWER_PROTECTION_ZONE,  SEQ_WIPE_TOWER_PROTECTION_ZONE} };
+
+    #ifdef DEBUG
+    {
+	printf("Polygon\n");
+	for (unsigned int i = 0; i < polygon.points.size(); ++i)
+	{
+	    printf("  %d,%d\n", polygon.points[i].x(), polygon.points[i].y());
+	}
+    }
+    #endif
+
+    Slic3r::ClipperLib::Paths paths;    
+    ClipperLib::MinkowskiSum(polygon.points, protection_zone.points, paths, true);
+
+    #ifdef DEBUG
+    {
+	printf("Path: %d\n", paths.size());
+
+	for (int j = 0; j < paths.size(); ++j)
+	{
+	    Polygon poly = Polygon(paths[j]);
+	    
+	    printf("  EPolygon\n");
+	    for (unsigned int i = 0; i < poly.points.size(); ++i)
+	    {
+		printf("    %d,%d\n", poly.points[i].x(), poly.points[i].y());
+	    }	
+	}
+    }
+    #endif    
+    assert(paths.size() >= 1);    
+    extended_polygon = Polygon(paths[0]);
 }
 
 
@@ -721,7 +790,72 @@ void prepare_ExtruderPolygons(const SolverConfiguration                  &solver
 		    printf("Object too large to fit onto plate.\n");
 		}
 		#endif
-		throw std::runtime_error("OBJECT TOO LARGE");
+		throw ObjectTooLargeException("OBJECT TOO LARGE");
+	    }
+	    
+	    if (printer_geometry.convex_heights.find(height) != printer_geometry.convex_heights.end())
+	    {
+		std::map<coord_t, std::vector<Polygon> >::const_iterator extruder_slice = printer_geometry.extruder_slices.find(height);
+		assert(extruder_slice != printer_geometry.extruder_slices.end());
+		
+		convex_level_polygons.push_back(decimated_polygon);
+		extruder_convex_level_polygons.push_back(extruder_slice->second);
+	    }
+	    else if (printer_geometry.box_heights.find(height) != printer_geometry.box_heights.end())
+	    {
+		std::map<coord_t, std::vector<Polygon> >::const_iterator extruder_slice = printer_geometry.extruder_slices.find(height);
+		assert(extruder_slice != printer_geometry.extruder_slices.end());
+		
+		box_level_polygons.push_back(decimated_polygon);
+		extruder_box_level_polygons.push_back(extruder_slice->second);
+	    }
+	    else
+	    {
+		throw std::runtime_error("MISMATCH BETWEEN OBJECT AND PRINTER SLICE HEIGHTS.");
+	    }
+	}
+    }
+}
+
+
+void prepare_EmptyExtruderPolygons(const SolverConfiguration                  &solver_configuration,
+				   const PrinterGeometry                      &printer_geometry,
+				   const ObjectToPrint                        &object_to_print,
+				   std::vector<Slic3r::Polygon>               &convex_level_polygons,
+				   std::vector<Slic3r::Polygon>               &box_level_polygons,
+				   std::vector<std::vector<Slic3r::Polygon> > &extruder_convex_level_polygons,
+				   std::vector<std::vector<Slic3r::Polygon> > &extruder_box_level_polygons,
+				   bool                                        extra_safety)
+{
+    for (unsigned int j = 0; j < object_to_print.pgns_at_height.size(); ++j)
+    {
+	coord_t height = object_to_print.pgns_at_height[j].first;
+
+	if (!object_to_print.pgns_at_height[j].second.points.empty())
+	{
+	    Polygon decimated_polygon;
+
+	    if (solver_configuration.decimation_precision != SEQ_DECIMATION_PRECISION_UNDEFINED)
+	    {
+		decimate_PolygonForSequentialSolver(solver_configuration,
+						    object_to_print.pgns_at_height[j].second,
+						    decimated_polygon,
+						    extra_safety);
+	    }
+	    else
+	    {
+		decimated_polygon = object_to_print.pgns_at_height[j].second;
+		decimated_polygon.make_counter_clockwise();
+	    }
+	    
+	    if (!check_PolygonSizeFitToPlate(solver_configuration, SEQ_SLICER_SCALE_FACTOR, decimated_polygon))
+	    {
+		#ifdef DEBUG
+		{
+		    printf("Object too large to fit onto plate.\n");
+		}
+		#endif
+		throw ObjectTooLargeException("OBJECT TOO LARGE");
 	    }
 	    
 	    if (printer_geometry.convex_heights.find(height) != printer_geometry.convex_heights.end())
@@ -763,12 +897,18 @@ void prepare_ObjectPolygons(const SolverConfiguration                        &so
 				    extruder_convex_level_polygons,
 				    extruder_box_level_polygons,
 				    unreachable_polygons);
-
     assert(convex_level_polygons.size() >= 1);
-    Polygon raw_polygon = convex_level_polygons[0];
-
-    scaleDown_PolygonForSequentialSolver(raw_polygon,
-					 object_polygon);
+    
+    if (solver_configuration.semi_sequential_wipe_tower)
+    {	
+	Polygon extended_polygon;
+	extend_PolygonConvexProtectionZone(convex_level_polygons[0], extended_polygon);
+	scaleDown_PolygonForSequentialSolver(extended_polygon, object_polygon);	
+    }
+    else
+    {
+	scaleDown_PolygonForSequentialSolver(convex_level_polygons[0], object_polygon);
+    }
     object_polygon.make_counter_clockwise();    
 }
 
@@ -980,8 +1120,8 @@ bool check_PolygonPositionWithinPlate(const SolverConfiguration &solver_configur
     {
 	printf("x: %d,%d\n", polygon_box.min.x() + x, polygon_box.max.x() + x);
 	printf("y: %d,%d\n", polygon_box.min.y() + y, polygon_box.max.y() + y);
-	printf("X: %d\n", solver_configuration.x_plate_bounding_box_size * scale_factor);
-	printf("Y: %d\n", solver_configuration.y_plate_bounding_box_size * scale_factor);
+	printf("X: %d\n", (solver_configuration.plate_bounding_box.max.x() - solver_configuration.plate_bounding_box.min.x()) * scale_factor);
+	printf("Y: %d\n", (solver_configuration.plate_bounding_box.max.y() - solver_configuration.plate_bounding_box.min.x()) * scale_factor);
     }
     #endif
 
