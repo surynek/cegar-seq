@@ -178,6 +178,15 @@ void prepare_ExtruderPolygons(const SolverConfiguration                  &solver
 			      std::vector<std::vector<Slic3r::Polygon> > &extruder_box_level_polygons,
 			      bool                                        extra_safety);
 
+void prepare_ExtruderPolygons_noVerticalDetails(const SolverConfiguration                  &solver_configuration,
+						const PrinterGeometry                      &printer_geometry,
+						const ObjectToPrint                        &object_to_print,
+						std::vector<Slic3r::Polygon>               &convex_level_polygons,
+						std::vector<Slic3r::Polygon>               &box_level_polygons,
+						std::vector<std::vector<Slic3r::Polygon> > &extruder_convex_level_polygons,
+						std::vector<std::vector<Slic3r::Polygon> > &extruder_box_level_polygons,
+						bool                                        extra_safety);    
+
 void prepare_ObjectPolygons(const SolverConfiguration                        &solver_configuration,
 			    const std::vector<Slic3r::Polygon>               &convex_level_polygons,
 			    const std::vector<Slic3r::Polygon>               &box_level_polygons,

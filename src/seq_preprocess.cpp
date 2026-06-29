@@ -818,6 +818,71 @@ void prepare_ExtruderPolygons(const SolverConfiguration                  &solver
 }
 
 
+void prepare_ExtruderPolygons_noVerticalDetails(const SolverConfiguration                  &solver_configuration,
+						const PrinterGeometry                      &printer_geometry,
+						const ObjectToPrint                        &object_to_print,
+						std::vector<Slic3r::Polygon>               &convex_level_polygons,
+						std::vector<Slic3r::Polygon>               &box_level_polygons,
+						std::vector<std::vector<Slic3r::Polygon> > &extruder_convex_level_polygons,
+						std::vector<std::vector<Slic3r::Polygon> > &extruder_box_level_polygons,
+						bool                                        extra_safety)
+{
+    for (unsigned int j = 0; j < object_to_print.pgns_at_height.size(); ++j)
+    {
+	coord_t height = object_to_print.pgns_at_height[j].first;
+
+	if (!object_to_print.pgns_at_height[j].second.points.empty())
+	{
+	    Polygon decimated_polygon;
+
+	    if (solver_configuration.decimation_precision != SEQ_DECIMATION_PRECISION_UNDEFINED)
+	    {
+		decimate_PolygonForSequentialSolver(solver_configuration,
+						    object_to_print.pgns_at_height[j].second,
+						    decimated_polygon,
+						    extra_safety);
+	    }
+	    else
+	    {
+		decimated_polygon = object_to_print.pgns_at_height[j].second;
+		decimated_polygon.make_counter_clockwise();
+	    }
+	    
+	    if (!check_PolygonSizeFitToPlate(solver_configuration, SEQ_SLICER_SCALE_FACTOR, decimated_polygon))
+	    {
+		#ifdef DEBUG
+		{
+		    printf("Object too large to fit onto plate.\n");
+		}
+		#endif
+		throw ObjectTooLargeException("OBJECT TOO LARGE");
+	    }
+	    
+	    if (printer_geometry.convex_heights.find(0) != printer_geometry.convex_heights.end())
+	    {
+		std::map<coord_t, std::vector<Polygon> >::const_iterator extruder_slice = printer_geometry.extruder_slices.find(0);
+		assert(extruder_slice != printer_geometry.extruder_slices.end());
+		
+		convex_level_polygons.push_back(decimated_polygon);
+		extruder_convex_level_polygons.push_back(extruder_slice->second);
+	    }
+	    else if (printer_geometry.box_heights.find(0) != printer_geometry.box_heights.end())
+	    {
+		std::map<coord_t, std::vector<Polygon> >::const_iterator extruder_slice = printer_geometry.extruder_slices.find(0);
+		assert(extruder_slice != printer_geometry.extruder_slices.end());
+		
+		box_level_polygons.push_back(decimated_polygon);
+		extruder_box_level_polygons.push_back(extruder_slice->second);
+	    }
+	    else
+	    {
+		throw std::runtime_error("MISMATCH BETWEEN OBJECT AND PRINTER SLICE HEIGHTS (NVD).");
+	    }
+	}
+    }
+}
+
+
 void prepare_EmptyExtruderPolygons(const SolverConfiguration                  &solver_configuration,
 				   const PrinterGeometry                      &printer_geometry,
 				   const ObjectToPrint                        &object_to_print,

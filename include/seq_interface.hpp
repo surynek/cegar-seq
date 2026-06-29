@@ -90,6 +90,8 @@ struct SolverConfiguration
 
     bool semi_sequential_wipe_tower;
     int number_of_threads;
+
+    bool no_vertical_details;
 };
 
     

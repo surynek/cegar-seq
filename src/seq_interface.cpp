@@ -119,6 +119,7 @@ SolverConfiguration::SolverConfiguration()
     , optimization_timeout(SEQ_Z3_SOLVER_TIMEOUT)
     , semi_sequential_wipe_tower(false)
     , number_of_threads(SEQ_DEFAULT_NUMBER_OF_THREADS)
+    , no_vertical_details(false)
 {
 	/* nothing */
 }
@@ -134,7 +135,8 @@ SolverConfiguration::SolverConfiguration(const PrinterGeometry &printer_geometry
     , decimation_precision(SEQ_DECIMATION_PRECISION_LOW)
     , optimization_timeout(SEQ_Z3_SOLVER_TIMEOUT)
     , semi_sequential_wipe_tower(false)
-    , number_of_threads(SEQ_DEFAULT_NUMBER_OF_THREADS)      
+    , number_of_threads(SEQ_DEFAULT_NUMBER_OF_THREADS)
+    , no_vertical_details(false)      
 {
     setup(printer_geometry);
 }
@@ -233,16 +235,29 @@ std::optional<std::pair<int, int> > check_ScheduledObjectsForSequentialConflict(
 	flat_index_map[objects_to_print[i].id] = i;
 
 	Polygon scale_down_object_polygon;
-	    
-	prepare_ExtruderPolygons(solver_configuration,
-				 printer_geometry,
-				 objects_to_print[i],
-				 convex_level_polygons,
-				 box_level_polygons,
-				 extruder_convex_level_polygons,
-				 extruder_box_level_polygons,
-				 false);
 
+	if (solver_configuration.no_vertical_details)
+	{
+	    prepare_ExtruderPolygons_noVerticalDetails(solver_configuration,
+						       printer_geometry,
+						       objects_to_print[i],
+						       convex_level_polygons,
+						       box_level_polygons,
+						       extruder_convex_level_polygons,
+						       extruder_box_level_polygons,
+						       false);
+	}
+	else
+	{
+	    prepare_ExtruderPolygons(solver_configuration,
+				     printer_geometry,
+				     objects_to_print[i],
+				     convex_level_polygons,
+				     box_level_polygons,
+				     extruder_convex_level_polygons,
+				     extruder_box_level_polygons,
+				     false);	    
+	}
 	prepare_ObjectPolygons(solver_configuration,
 			       convex_level_polygons,
 			       box_level_polygons,
@@ -511,14 +526,28 @@ std::vector<ScheduledPlate> schedule_ObjectsForSequentialPrint_viaTactic(const S
 	SolvableObject solvable_object;
 	original_id_map[i] = objects_to_print[i].id;
 
-	prepare_ExtruderPolygons(solver_configuration,
-				 printer_geometry,
-				 objects_to_print[i],
-				 convex_level_polygons,
-				 box_level_polygons,
-				 extruder_convex_level_polygons,
-				 extruder_box_level_polygons,
-				 true);
+	if (solver_configuration.no_vertical_details)
+	{
+	    prepare_ExtruderPolygons_noVerticalDetails(solver_configuration,
+						       printer_geometry,
+						       objects_to_print[i],
+						       convex_level_polygons,
+						       box_level_polygons,
+						       extruder_convex_level_polygons,
+						       extruder_box_level_polygons,
+						       true);	    
+	}
+	else
+	{	    
+	    prepare_ExtruderPolygons(solver_configuration,
+				     printer_geometry,
+				     objects_to_print[i],
+				     convex_level_polygons,
+				     box_level_polygons,
+				     extruder_convex_level_polygons,
+				     extruder_box_level_polygons,
+				     true);
+	}
 
 	prepare_ObjectPolygons(solver_configuration,
 			       convex_level_polygons,
