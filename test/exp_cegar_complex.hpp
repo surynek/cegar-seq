@@ -14,8 +14,17 @@
 
 /*----------------------------------------------------------------*/
 
-/* Preprocess test 1 */
+/* Complex test 1 */
 int exp_cegar_complex_1(void);
+
+/* Complex test 2 */
+int exp_cegar_complex_2(void);
+
+/* Complex test 3 */
+int exp_cegar_complex_3(void);
+
+/* Complex test 4 */
+int exp_cegar_complex_4(void);
 
 
 /*----------------------------------------------------------------*/
