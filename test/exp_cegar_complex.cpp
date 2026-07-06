@@ -55,7 +55,7 @@ using namespace Sequential;
 /*----------------------------------------------------------------*/
 
 const int EXP_MAX_OBJECT_COUNT = 64;
-const int EXP_ATTEMPTS_PER_COUNT = 1;
+const int EXP_ATTEMPTS_PER_COUNT = 100;
 
 const double SECONDS_PER_MICROSECOND = 1000000.0;
 
